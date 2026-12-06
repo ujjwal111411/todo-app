@@ -1,6 +1,7 @@
 import {
   LocalStore, FirebaseStore, syncConfigured, initFirebase, onUserChanged, signIn, signOut,
 } from './store.js';
+import { initFocus, render as renderFocus, focusOnTask } from './focus.js';
 
 /* =========================================================
    Icons (inline SVG, stroke = currentColor)
@@ -24,6 +25,9 @@ const P = {
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   note: '<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
+  timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 10v3.5l2.5 2M9.5 2.5h5M19 6l1.5-1.5"/>',
+  skip: '<path d="M6 5l9 7-9 7z"/><path d="M18 5v14"/>',
+  reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
 
@@ -274,6 +278,7 @@ function parseQuick(text, view) {
 const VIEWS = [
   { id: 'today', name: 'Today', icon: 'sun' },
   { id: 'upcoming', name: 'Upcoming', icon: 'calendar' },
+  { id: 'focus', name: 'Focus', icon: 'timer' },
   { id: 'all', name: 'All tasks', icon: 'layers' },
   { id: 'done', name: 'Completed', icon: 'checkCircle' },
 ];
@@ -356,7 +361,7 @@ function countFor(id) {
   if (id === 'today') return active.filter((t) => t.dueDate && t.dueDate <= today).length;
   if (id === 'upcoming') return active.filter((t) => t.dueDate && t.dueDate > today).length;
   if (id === 'all') return active.length;
-  if (id === 'done') return 0;
+  if (id === 'done' || id === 'focus') return 0;
   return active.filter((t) => listById(t.listId).id === id).length;
 }
 
@@ -385,8 +390,12 @@ function renderMain() {
   $('#viewSub').textContent = sub;
   $('#editListBtn').hidden = !(info.list && state.view !== 'list:inbox');
   document.title = `${info.title} · My Tasks`;
-  $('#quickAdd').hidden = state.view === 'done' && !state.search;
+  const isFocus = state.view === 'focus' && !state.search.trim();
+  $('#focusView').hidden = !isFocus;
+  $('#taskList').hidden = isFocus;
+  $('#quickAdd').hidden = isFocus || (state.view === 'done' && !state.search);
   $('.hint').hidden = $('#quickAdd').hidden;
+  if (isFocus) { renderFocus(); return; }
 
   const groups = viewTasks();
   const box = $('#taskList');
@@ -549,6 +558,13 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#detail').hidden && !document.querySelector('dialog[open]')) closeDetail();
 });
 $('#detailClose').addEventListener('click', () => closeDetail());
+$('#dFocus').addEventListener('click', () => {
+  const id = state.selected;
+  if (!id) return;
+  focusOnTask(id);
+  closeDetail();
+  setView('focus');
+});
 $('#detailDelete').addEventListener('click', () => {
   const t = taskById(state.selected);
   if (!t) return;
@@ -874,6 +890,14 @@ async function notify(t, key, late) {
   } catch (e) { console.warn('Notification failed', e); }
 }
 
+async function showNote(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(title, { body, tag: 'focus-timer', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', vibrate: [200, 100, 200] });
+  } catch (e) { console.warn('Notification failed', e); }
+}
+
 async function askNotificationPermission() {
   if (!('Notification' in window)) return;
   if (Notification.permission === 'default') {
@@ -1004,11 +1028,25 @@ $('#editListBtn').innerHTML = icon('edit');
 $('#detailClose').innerHTML = icon('close');
 $('#detailDelete').innerHTML = icon('trash');
 $('.qa-plus').innerHTML = icon('plus');
+$('#fReset').innerHTML = icon('reset');
+$('#fSkip').innerHTML = icon('skip');
 
 /* =========================================================
    Start-up
    ========================================================= */
 const localStore = new LocalStore();
+
+initFocus({
+  getTasks: () => state.tasks,
+  completeTask: (id) => toggleDone(id),
+  openTask: (id) => openDetail(id),
+  notify: (title, body) => showNote(title, body),
+  toast: (msg) => toast(msg),
+  currentView: () => state.view,
+  goFocus: () => setView('focus'),
+  onTitleReset: () => { document.title = `${viewInfo().title} · My Tasks`; },
+});
+$('#fStart').addEventListener('click', () => askNotificationPermission());
 
 async function start() {
   if (!syncConfigured) {

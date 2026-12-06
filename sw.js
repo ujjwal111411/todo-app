@@ -1,9 +1,9 @@
 // Service worker: makes the app open offline and handles notification taps.
 // Bump VERSION whenever you change app files so phones pick up the update.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `my-tasks-${VERSION}`;
 const SHELL = [
-  './', './index.html', './styles.css', './app.js', './store.js', './firebase-config.js',
+  './', './index.html', './styles.css', './app.js', './store.js', './focus.js', './firebase-config.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/badge-96.png',
 ];
 // Third-party files that never change for a given URL (Firebase SDK, fonts).

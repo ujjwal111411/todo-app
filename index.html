@@ -46,6 +46,9 @@
         <h1 id="viewTitle">Today</h1>
         <div id="viewSub" class="sub"></div>
       </div>
+      <button id="focusPill" class="focus-pill" hidden aria-label="Open focus timer">
+        <span class="pill-dot"></span><span id="focusPillText"></span>
+      </button>
       <button id="editListBtn" class="icon-btn" aria-label="Edit list" title="Edit list" hidden></button>
       <button id="searchBtn" class="icon-btn" aria-label="Search" title="Search"></button>
     </header>
@@ -61,6 +64,57 @@
     <div class="hint">Tip: <b>tomorrow at 6pm</b>, <b>fri</b>, <b>!high</b>, <b>#Work</b></div>
 
     <div id="taskList" class="task-list"></div>
+
+    <section id="focusView" class="focus" data-mode="focus" hidden>
+      <div id="fModes" class="seg focus-modes">
+        <button data-mode="focus">Focus</button>
+        <button data-mode="short">Short rest</button>
+        <button data-mode="long">Long rest</button>
+      </div>
+
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 240 240" aria-hidden="true">
+          <circle id="fTrack" class="ring-track" cx="120" cy="120" r="108"/>
+          <circle id="fRing" class="ring-bar" cx="120" cy="120" r="108"/>
+        </svg>
+        <div class="ring-center">
+          <div id="fTime" class="f-time">25:00</div>
+          <div id="fLabel" class="f-label">Focus time</div>
+          <div id="fDots" class="f-dots"></div>
+        </div>
+      </div>
+
+      <div class="f-controls">
+        <button id="fReset" class="icon-btn round" aria-label="Reset timer" title="Reset"></button>
+        <button id="fStart" class="f-main">Start</button>
+        <button id="fSkip" class="icon-btn round" aria-label="Skip to next" title="Skip"></button>
+      </div>
+
+      <div class="f-card">
+        <label class="field">
+          <span>Focusing on</span>
+          <select id="fTask"></select>
+        </label>
+        <div class="row-btns">
+          <button id="fTaskDone" class="btn primary" hidden>Mark task done</button>
+          <button id="fTaskOpen" class="btn ghost" hidden>Open task</button>
+        </div>
+      </div>
+
+      <p id="fStats" class="f-stats"></p>
+
+      <details class="f-card f-settings">
+        <summary>Timer settings</summary>
+        <div class="f-grid">
+          <label class="field"><span>Focus (min)</span><input id="fDurFocus" type="number" min="1" max="180" inputmode="numeric"></label>
+          <label class="field"><span>Short rest</span><input id="fDurShort" type="number" min="1" max="60" inputmode="numeric"></label>
+          <label class="field"><span>Long rest</span><input id="fDurLong" type="number" min="1" max="90" inputmode="numeric"></label>
+          <label class="field"><span>Long rest every</span><input id="fEvery" type="number" min="2" max="12" inputmode="numeric"></label>
+        </div>
+        <label class="toggle"><input id="fAuto" type="checkbox"> Start the next timer automatically</label>
+        <label class="toggle"><input id="fSound" type="checkbox"> Play a sound when time’s up</label>
+      </details>
+    </section>
   </main>
 
   <!-- Detail panel / sheet -->
@@ -153,6 +207,7 @@
         <textarea id="dNotes" rows="4" placeholder="Add notes…"></textarea>
       </label>
 
+      <button id="dFocus" class="btn ghost full" type="button">Focus on this task</button>
       <a id="dCalendar" class="btn ghost full" target="_blank" rel="noopener">Add to Google Calendar</a>
       <div class="meta" id="dMeta"></div>
     </div>
