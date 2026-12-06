@@ -56,6 +56,10 @@ svg { width: 20px; height: 20px; flex: none; }
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px; font-weight: 700; font-size: 18px; }
 .brand img { border-radius: 9px; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+.brand-text small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.credit { text-align: center; color: var(--muted); font-size: 13px; margin: 8px 0 0; padding-top: 14px; border-top: 1px solid var(--border); }
+.credit b { color: var(--text); font-weight: 600; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav-item {
   display: flex; align-items: center; gap: 12px;

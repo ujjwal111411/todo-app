@@ -1,7 +1,7 @@
 {
   "name": "My Tasks",
   "short_name": "Tasks",
-  "description": "My personal to-do app",
+  "description": "A personal to-do app made by Ujjwal Sheoran",
   "start_url": "./",
   "scope": "./",
   "id": "./",

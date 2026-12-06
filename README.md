@@ -1,5 +1,7 @@
 # My Tasks
 
+**Made by Ujjwal Sheoran.**
+
 A personal to-do app for my phone (Oppo Reno 2Z) and tablet. It's a web app you
 install from Chrome, so it gets its own icon, opens full-screen and works offline.
 
