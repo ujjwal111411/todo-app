@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="description" content="My personal to-do app">
+  <title>My Tasks</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <!-- Sidebar / drawer -->
+  <aside id="sidebar" class="sidebar" aria-label="Navigation">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" width="32" height="32">
+      <span>My Tasks</span>
+    </div>
+    <nav id="nav" class="nav"></nav>
+    <div class="section-head">
+      <span>Lists</span>
+      <button id="addListBtn" class="icon-btn small" title="New list" aria-label="New list"></button>
+    </div>
+    <nav id="lists" class="nav"></nav>
+    <div class="sidebar-foot">
+      <button id="settingsBtn" class="foot-btn">
+        <span id="syncDot" class="dot"></span>
+        <span id="syncLabel">Settings</span>
+      </button>
+    </div>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+
+  <!-- Main -->
+  <main class="main">
+    <header class="topbar">
+      <button id="menuBtn" class="icon-btn menu-btn" aria-label="Open menu"></button>
+      <div class="title-wrap">
+        <h1 id="viewTitle">Today</h1>
+        <div id="viewSub" class="sub"></div>
+      </div>
+      <button id="editListBtn" class="icon-btn" aria-label="Edit list" title="Edit list" hidden></button>
+      <button id="searchBtn" class="icon-btn" aria-label="Search" title="Search"></button>
+    </header>
+    <div id="searchWrap" class="search-wrap" hidden>
+      <input id="searchInput" type="search" placeholder="Search tasks…" autocomplete="off">
+    </div>
+
+    <form id="quickAdd" class="quick-add" autocomplete="off">
+      <span class="qa-plus" aria-hidden="true"></span>
+      <input id="quickInput" placeholder="Add a task…" enterkeyhint="done" aria-label="New task">
+      <button type="submit" class="btn primary" id="quickBtn">Add</button>
+    </form>
+    <div class="hint">Tip: <b>tomorrow at 6pm</b>, <b>fri</b>, <b>!high</b>, <b>#Work</b></div>
+
+    <div id="taskList" class="task-list"></div>
+  </main>
+
+  <!-- Detail panel / sheet -->
+  <section id="detail" class="detail" hidden aria-label="Task details">
+    <div class="detail-head">
+      <button id="detailClose" class="icon-btn" aria-label="Close"></button>
+      <span class="grow"></span>
+      <button id="detailDelete" class="icon-btn danger" aria-label="Delete task" title="Delete"></button>
+    </div>
+    <div class="detail-body">
+      <div class="title-row">
+        <button id="dDone" class="check big" aria-label="Mark done"></button>
+        <textarea id="dTitle" rows="1" placeholder="Task name"></textarea>
+      </div>
+
+      <label class="field">
+        <span>List</span>
+        <select id="dList"></select>
+      </label>
+
+      <div class="field">
+        <span>Priority</span>
+        <div id="dPriority" class="seg">
+          <button data-p="0">None</button>
+          <button data-p="1" class="p1">Low</button>
+          <button data-p="2" class="p2">Medium</button>
+          <button data-p="3" class="p3">High</button>
+        </div>
+      </div>
+
+      <div class="row2">
+        <label class="field">
+          <span>Due date</span>
+          <input id="dDate" type="date">
+        </label>
+        <label class="field">
+          <span>Time</span>
+          <input id="dTime" type="time">
+        </label>
+      </div>
+      <div class="chips" id="dQuickDates">
+        <button data-q="today">Today</button>
+        <button data-q="tomorrow">Tomorrow</button>
+        <button data-q="week">Next week</button>
+        <button data-q="clear">No date</button>
+      </div>
+
+      <label class="field">
+        <span>Reminder</span>
+        <select id="dRemind">
+          <option value="">No reminder</option>
+          <option value="0">At due time</option>
+          <option value="5">5 minutes before</option>
+          <option value="15">15 minutes before</option>
+          <option value="30">30 minutes before</option>
+          <option value="60">1 hour before</option>
+          <option value="1440">1 day before</option>
+        </select>
+      </label>
+      <div id="dRemindNote" class="note" hidden></div>
+
+      <div class="field">
+        <span>Repeat</span>
+        <div class="row2">
+          <select id="dRepeat">
+            <option value="">Doesn't repeat</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+            <option value="yearly">Yearly</option>
+          </select>
+          <label class="every" id="dEveryWrap" hidden>every
+            <input id="dEvery" type="number" min="1" max="99" value="1" inputmode="numeric">
+            <span id="dEveryUnit">days</span>
+          </label>
+        </div>
+        <div id="dDays" class="days" hidden></div>
+      </div>
+
+      <div class="field">
+        <span>Subtasks <em id="dSubCount"></em></span>
+        <div id="dSubs" class="subs"></div>
+        <form id="dSubForm" class="sub-add" autocomplete="off">
+          <input id="dSubInput" placeholder="Add a step…" enterkeyhint="done">
+        </form>
+      </div>
+
+      <label class="field">
+        <span>Notes</span>
+        <textarea id="dNotes" rows="4" placeholder="Add notes…"></textarea>
+      </label>
+
+      <a id="dCalendar" class="btn ghost full" target="_blank" rel="noopener">Add to Google Calendar</a>
+      <div class="meta" id="dMeta"></div>
+    </div>
+  </section>
+</div>
+
+<!-- List dialog -->
+<dialog id="listDialog" class="dialog">
+  <form method="dialog" id="listForm">
+    <h2 id="listDialogTitle">New list</h2>
+    <input id="listName" placeholder="List name" maxlength="40" required>
+    <div id="listColors" class="colors"></div>
+    <div class="dialog-actions">
+      <button type="button" id="listDelete" class="btn danger-ghost" hidden>Delete list</button>
+      <span class="grow"></span>
+      <button type="button" id="listCancel" class="btn ghost">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Settings dialog -->
+<dialog id="settingsDialog" class="dialog">
+  <div class="settings">
+    <h2>Settings</h2>
+    <section>
+      <h3>Sync</h3>
+      <p id="syncText" class="muted"></p>
+      <button id="syncBtn" class="btn primary" hidden></button>
+    </section>
+    <section>
+      <h3>Reminders</h3>
+      <p id="notifText" class="muted"></p>
+      <button id="notifBtn" class="btn ghost" hidden>Allow notifications</button>
+      <button id="notifTest" class="btn ghost" hidden>Send a test</button>
+    </section>
+    <section>
+      <h3>Backup</h3>
+      <p class="muted">Save all your tasks to a file, or load them back.</p>
+      <div class="row-btns">
+        <button id="exportBtn" class="btn ghost">Export</button>
+        <label class="btn ghost">Import<input id="importInput" type="file" accept="application/json,.json" hidden></label>
+      </div>
+    </section>
+    <div class="dialog-actions">
+      <span class="grow"></span>
+      <button id="settingsClose" class="btn primary">Done</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden>
+  <span id="toastText"></span>
+  <button id="toastUndo" class="toast-btn" hidden>Undo</button>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
