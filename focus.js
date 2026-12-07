@@ -8,6 +8,12 @@ const MODES = {
   short: { label: 'Short rest', verb: 'Short rest' },
   long: { label: 'Long rest', verb: 'Long rest' },
 };
+// One-tap lengths (minutes) shown under the timer, and the −/+ step.
+const PRESETS = { focus: [15, 25, 45, 60], short: [3, 5, 10], long: [10, 15, 30] };
+const STEP = { focus: 5, short: 1, long: 5 };
+const LIMITS = { focus: [1, 180], short: [1, 60], long: [1, 90] };
+const MAX_SESSION = 180 * 60000;
+
 const DEFAULTS = {
   durations: { focus: 25, short: 5, long: 15 },
   longEvery: 4,
@@ -26,17 +32,22 @@ let endTimer = null;
 let wakeLock = null;
 let audioCtx = null;
 let lastOptionsSig = '';
+let customOpen = false;  // the "Custom" minutes box under the timer
 
 function load() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ }
   d = d || {};
   const settings = { ...DEFAULTS, ...(d.settings || {}), durations: { ...DEFAULTS.durations, ...((d.settings || {}).durations || {}) } };
+  const mode = MODES[d.mode] ? d.mode : 'focus';
+  const full = Math.max(1, Number(settings.durations[mode]) || 1) * 60000;
+  const remaining = typeof d.remaining === 'number' ? d.remaining : full;
   const st = {
-    mode: MODES[d.mode] ? d.mode : 'focus',
+    mode,
     running: !!d.running,
     endAt: d.endAt || null,
-    remaining: typeof d.remaining === 'number' ? d.remaining : settings.durations.focus * 60000,
+    remaining,
+    total: Math.max(typeof d.total === 'number' ? d.total : full, remaining), // length of this session
     cycle: d.cycle || 0,
     taskId: d.taskId || null,
     settings,
@@ -48,12 +59,15 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { 
 
 const duration = (mode) => Math.max(1, Number(s.settings.durations[mode]) || 1) * 60000;
 const remainingMs = () => (s.running ? Math.max(0, s.endAt - Date.now()) : s.remaining);
+// Not started yet (or reset): the length can be changed as the new default.
+const isIdle = () => !s.running && s.remaining >= s.total;
 const fmt = (ms) => { const t = Math.ceil(ms / 1000); return `${pad(Math.floor(t / 60))}:${pad(t % 60)}`; };
 
 /* ---------------- controls ---------------- */
 function start() {
   unlockAudio();
-  if (remainingMs() <= 0) s.remaining = duration(s.mode);
+  customOpen = false;
+  if (remainingMs() <= 0) s.remaining = s.total = duration(s.mode);
   s.endAt = Date.now() + s.remaining;
   s.running = true;
   save();
@@ -71,14 +85,15 @@ function pause() {
 function reset() {
   s.running = false;
   s.endAt = null;
-  s.remaining = duration(s.mode);
+  s.remaining = s.total = duration(s.mode);
   save();
   disarm();
   render();
 }
 function setMode(mode, keepRunning = false) {
   s.mode = mode;
-  s.remaining = duration(mode);
+  customOpen = false;
+  s.remaining = s.total = duration(mode);
   s.running = keepRunning;
   s.endAt = keepRunning ? Date.now() + s.remaining : null;
   save();
@@ -90,7 +105,7 @@ function finish(counted) {
   let next;
   if (was === 'focus') {
     if (counted) {
-      const mins = Math.round(duration('focus') / 60000);
+      const mins = Math.round(s.total / 60000);
       if (s.stats.date !== todayKey()) s.stats = { date: todayKey(), sessions: 0, minutes: 0 };
       s.stats.sessions += 1;
       s.stats.minutes += mins;
@@ -103,6 +118,38 @@ function finish(counted) {
   }
   if (counted) alertDone(was, next);
   setMode(next, s.settings.autoStart && counted);
+}
+
+/* ---------------- changing the length ---------------- */
+// Before starting: sets this mode's length (remembered for next time).
+function setLength(min) {
+  const [lo, hi] = LIMITS[s.mode];
+  s.settings.durations[s.mode] = Math.min(hi, Math.max(lo, Math.round(min) || lo));
+  s.remaining = s.total = duration(s.mode);
+  customOpen = false;
+  save();
+  render();
+}
+// −/+ buttons. Idle: change the length. Running or paused: only this session.
+function adjust(sign) {
+  const stepMs = STEP[s.mode] * 60000;
+  if (isIdle()) {
+    const cur = s.settings.durations[s.mode];
+    // From an odd length like 23, the first step lands on a round number.
+    const next = sign > 0 ? Math.floor(cur / STEP[s.mode]) * STEP[s.mode] + STEP[s.mode] : Math.ceil(cur / STEP[s.mode]) * STEP[s.mode] - STEP[s.mode];
+    setLength(next);
+    return;
+  }
+  const rem = remainingMs();
+  let next = rem + sign * stepMs;
+  if (sign < 0) next = Math.max(Math.min(rem, 60000), next); // keep at least a minute
+  next = Math.min(MAX_SESSION, next);
+  const delta = next - rem;
+  if (!delta) return;
+  s.total = Math.max(next, s.total + delta);
+  if (s.running) { s.endAt += delta; arm(); } else s.remaining = next;
+  save();
+  render();
 }
 
 /* ---------------- timing ---------------- */
@@ -188,7 +235,7 @@ function updateRing(ms) {
   const el = $('#fTime');
   if (!el) return;
   el.textContent = fmt(ms);
-  const total = duration(s.mode);
+  const total = s.total || duration(s.mode);
   const frac = Math.min(1, Math.max(0, 1 - ms / total));
   $('#fRing').style.strokeDashoffset = String(RING_C * (1 - frac));
 }
@@ -208,10 +255,29 @@ export function render() {
   if (!view) return;
   view.dataset.mode = s.mode;
   for (const b of $('#fModes').children) b.classList.toggle('on', b.dataset.mode === s.mode);
-  $('#fLabel').textContent = s.running ? MODES[s.mode].verb : (remainingMs() < duration(s.mode) ? 'Paused' : MODES[s.mode].verb);
+  const idle = isIdle();
+  $('#fLabel').textContent = s.running ? MODES[s.mode].verb : (idle ? MODES[s.mode].verb : 'Paused');
   const main = $('#fStart');
-  main.textContent = s.running ? 'Pause' : (remainingMs() < duration(s.mode) ? 'Resume' : 'Start');
+  main.textContent = s.running ? 'Pause' : (idle ? 'Start' : 'Resume');
   main.classList.toggle('running', s.running);
+
+  // −/+ on the timer face
+  const step = STEP[s.mode];
+  const minus = $('#fMinus');
+  const plus = $('#fPlus');
+  minus.textContent = `−${step}`;
+  plus.textContent = `+${step}`;
+  minus.setAttribute('aria-label', `${step} minute${step > 1 ? 's' : ''} less`);
+  plus.setAttribute('aria-label', `${step} minute${step > 1 ? 's' : ''} more`);
+  if (idle) {
+    const [lo, hi] = LIMITS[s.mode];
+    minus.disabled = s.settings.durations[s.mode] <= lo;
+    plus.disabled = s.settings.durations[s.mode] >= hi;
+  } else {
+    minus.disabled = remainingMs() <= 60000;
+    plus.disabled = remainingMs() >= MAX_SESSION;
+  }
+  renderPresets(idle);
 
   // Task picker
   const tasks = api.getTasks().filter((t) => !t.done);
@@ -253,6 +319,50 @@ export function render() {
   tick();
 }
 
+function renderPresets(idle) {
+  const box = $('#fPresets');
+  // Lengths can only be picked before the timer starts; while it runs, use −/+.
+  box.hidden = !idle;
+  if (!idle) return;
+  if (customOpen) {
+    if (box.querySelector('.custom-in')) return; // don't rebuild while typing
+    const [lo, hi] = LIMITS[s.mode];
+    const input = Object.assign(document.createElement('input'), {
+      type: 'number', min: lo, max: hi, inputMode: 'numeric', className: 'custom-in',
+      placeholder: 'min', value: s.settings.durations[s.mode],
+    });
+    input.setAttribute('aria-label', 'Minutes');
+    input.setAttribute('enterkeyhint', 'done');
+    const ok = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Set', className: 'on' });
+    const cancel = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Cancel' });
+    const apply = () => { const v = parseInt(input.value, 10); if (v) setLength(v); else { customOpen = false; render(); } };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } if (e.key === 'Escape') { customOpen = false; render(); } });
+    ok.addEventListener('click', apply);
+    cancel.addEventListener('click', () => { customOpen = false; render(); });
+    box.replaceChildren(input, ok, cancel);
+    input.focus();
+    input.select();
+    return;
+  }
+  const cur = s.settings.durations[s.mode];
+  const list = PRESETS[s.mode];
+  const chips = list.map((m) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.min = m;
+    b.textContent = `${m}m`;
+    b.className = m === cur ? 'on' : '';
+    return b;
+  });
+  const custom = document.createElement('button');
+  custom.type = 'button';
+  custom.dataset.custom = '1';
+  const isCustom = !list.includes(cur);
+  custom.textContent = isCustom ? `${cur}m ✎` : 'Custom';
+  custom.className = isCustom ? 'on' : '';
+  box.replaceChildren(...chips, custom);
+}
+
 /* ---------------- public ---------------- */
 export function focusOnTask(id) {
   s.taskId = id;
@@ -277,7 +387,15 @@ export function initFocus(options) {
     setMode(b.dataset.mode);
   });
   $('#fStart').addEventListener('click', () => (s.running ? pause() : start()));
-  $('#fReset').addEventListener('click', reset);
+  $('#fReset').addEventListener('click', () => { customOpen = false; reset(); });
+  $('#fMinus').addEventListener('click', () => adjust(-1));
+  $('#fPlus').addEventListener('click', () => adjust(1));
+  $('#fPresets').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !isIdle()) return;
+    if (b.dataset.min) setLength(Number(b.dataset.min));
+    else if (b.dataset.custom) { customOpen = true; render(); }
+  });
   $('#fSkip').addEventListener('click', () => finish(false));
   $('#fTask').addEventListener('change', (e) => { s.taskId = e.target.value || null; save(); render(); });
   $('#fTaskDone').addEventListener('click', () => {
@@ -293,7 +411,7 @@ export function initFocus(options) {
   const num = (id, key, min, max, sub) => $(id).addEventListener('change', (e) => {
     const v = Math.min(max, Math.max(min, parseInt(e.target.value, 10) || min));
     if (sub) s.settings.durations[key] = v; else s.settings[key] = v;
-    if (sub && key === s.mode && !s.running) s.remaining = duration(s.mode);
+    if (sub && key === s.mode && isIdle()) s.remaining = s.total = duration(s.mode);
     save();
     render();
   });

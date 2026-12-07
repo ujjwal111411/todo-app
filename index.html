@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="theme-color" content="#09090d">
   <meta name="description" content="My Tasks — a personal to-do app made by Ujjwal Sheoran">
   <meta name="author" content="Ujjwal Sheoran">
   <title>My Tasks</title>
@@ -12,8 +12,12 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Loaded without blocking the first paint; the phone's own font shows until it arrives. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="styles.css">
+  <link rel="modulepreload" href="store.js">
+  <link rel="modulepreload" href="focus.js">
+  <link rel="modulepreload" href="firebase-config.js">
 </head>
 <body>
 <div class="app">
@@ -58,8 +62,8 @@
 
     <form id="quickAdd" class="quick-add" autocomplete="off">
       <span class="qa-plus" aria-hidden="true"></span>
-      <input id="quickInput" placeholder="Add a task…" enterkeyhint="done" aria-label="New task">
-      <button type="submit" class="btn primary" id="quickBtn">Add</button>
+      <input id="quickInput" placeholder="What's the move today?" enterkeyhint="done" aria-label="New task">
+      <button type="submit" class="qa-go" id="quickBtn" aria-label="Add task"></button>
     </form>
     <div class="hint">Tip: <b>tomorrow at 6pm</b>, <b>fri</b>, <b>!high</b>, <b>#Work</b></div>
 
@@ -74,15 +78,26 @@
 
       <div class="ring-wrap">
         <svg class="ring" viewBox="0 0 240 240" aria-hidden="true">
+          <defs>
+            <linearGradient id="fGrad" class="ring-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" class="g1"/><stop offset="1" class="g2"/>
+            </linearGradient>
+          </defs>
           <circle id="fTrack" class="ring-track" cx="120" cy="120" r="108"/>
           <circle id="fRing" class="ring-bar" cx="120" cy="120" r="108"/>
         </svg>
         <div class="ring-center">
           <div id="fTime" class="f-time">25:00</div>
-          <div id="fLabel" class="f-label">Focus time</div>
+          <div class="f-adj-row">
+            <button id="fMinus" class="adj" type="button" aria-label="Less time">−5</button>
+            <div id="fLabel" class="f-label">Focus time</div>
+            <button id="fPlus" class="adj" type="button" aria-label="More time">+5</button>
+          </div>
           <div id="fDots" class="f-dots"></div>
         </div>
       </div>
+
+      <div id="fPresets" class="presets" aria-label="Timer length"></div>
 
       <div class="f-controls">
         <button id="fReset" class="icon-btn round" aria-label="Reset timer" title="Reset"></button>
@@ -104,7 +119,7 @@
       <p id="fStats" class="f-stats"></p>
 
       <details class="f-card f-settings">
-        <summary>Timer settings</summary>
+        <summary>More timer options</summary>
         <div class="f-grid">
           <label class="field"><span>Focus (min)</span><input id="fDurFocus" type="number" min="1" max="180" inputmode="numeric"></label>
           <label class="field"><span>Short rest</span><input id="fDurShort" type="number" min="1" max="60" inputmode="numeric"></label>
@@ -213,6 +228,15 @@
     </div>
   </section>
 </div>
+
+<!-- Bottom tab bar (phones) -->
+<nav id="tabbar" class="tabbar" aria-label="Main">
+  <button class="tab" data-view="today"><span class="ti" data-icon="sun"></span>Today</button>
+  <button class="tab" data-view="upcoming"><span class="ti" data-icon="calendar"></span>Upcoming</button>
+  <button class="tab" data-view="focus"><span class="ti" data-icon="timer"></span>Focus</button>
+  <button class="tab" data-view="all"><span class="ti" data-icon="layers"></span>All</button>
+  <button class="tab" data-view="more"><span class="ti" data-icon="menu"></span>More</button>
+</nav>
 
 <!-- List dialog -->
 <dialog id="listDialog" class="dialog">

@@ -97,13 +97,22 @@ const state = {
 };
 let store = null;
 let unsub = null;
+let reminderTimer = null;
 
 function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } }
 
 const taskById = (id) => state.tasks.find((t) => t.id === id);
-const allLists = () => [INBOX, ...[...state.lists].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name))];
-const listById = (id) => allLists().find((l) => l.id === id) || INBOX;
+// Sorted lists + id lookup, rebuilt only when the lists change (not on every call).
+let listCache = { src: null, len: -1, sorted: [INBOX], byId: new Map([[INBOX.id, INBOX]]) };
+function allLists() {
+  if (listCache.src !== state.lists || listCache.len !== state.lists.length) {
+    const sorted = [INBOX, ...[...state.lists].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name))];
+    listCache = { src: state.lists, len: state.lists.length, sorted, byId: new Map(sorted.map((l) => [l.id, l])) };
+  }
+  return listCache.sorted;
+}
+const listById = (id) => { allLists(); return listCache.byId.get(id) || INBOX; };
 
 function useStore(s) {
   if (unsub) unsub();
@@ -120,7 +129,8 @@ function useStore(s) {
     state.lists = lists;
     state.pending = !!pending;
     render();
-    scheduleReminders();
+    clearTimeout(reminderTimer);
+    reminderTimer = setTimeout(scheduleReminders, 400);
     openWantedTask();
   });
 }
@@ -202,6 +212,8 @@ function repeatLabel(r) {
   return e === 1 ? { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' }[r.freq] : `Every ${e} ${unit}s`;
 }
 
+const CHEERS = ['Done ✅', 'Ate that 💅', 'One down 🔥', 'Nice work ⚡', 'Crushed it 💪', 'W 🏆'];
+
 /* =========================================================
    Complete / uncomplete
    ========================================================= */
@@ -215,7 +227,7 @@ function toggleDone(id) {
     const next = nextDue(t);
     saveTask({ ...t, dueDate: next, subtasks: (t.subtasks || []).map((s) => ({ ...s, done: false })) });
     render();
-    toast(`Done! Next: ${fmtDate(next)}`, () => {
+    toast(`Done ✅ Next one: ${fmtDate(next)}`, () => {
       deleteTask(record.id);
       saveTask({ ...t });
       render();
@@ -225,7 +237,7 @@ function toggleDone(id) {
   const done = !t.done;
   saveTask({ ...t, done, completedAt: done ? now() : null });
   render();
-  if (done) toast('Task completed', () => { saveTask({ ...t }); render(); });
+  if (done) toast(CHEERS[Math.floor(Math.random() * CHEERS.length)], () => { saveTask({ ...t }); render(); });
 }
 
 /* =========================================================
@@ -344,7 +356,14 @@ function viewInfo() {
 /* =========================================================
    Rendering
    ========================================================= */
+// Many changes can call render() in one go (save + store update); draw once per frame.
+let renderQueued = false;
 function render() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderNow(); });
+}
+function renderNow() {
   if (state.view.startsWith('list:') && !allLists().some((l) => `list:${l.id}` === state.view)) state.view = 'today';
   renderNav();
   renderMain();
@@ -380,13 +399,14 @@ function renderNav() {
       h('span', { class: 'list-dot', style: `background:${l.color}` }),
       h('span', { class: 'label' }, l.name), n ? h('span', { class: 'count' }, n) : null);
   }));
+  for (const b of $('#tabbar').children) b.classList.toggle('active', b.dataset.view === state.view && !state.search);
 }
 
 function renderMain() {
   const info = viewInfo();
   $('#viewTitle').textContent = info.title;
   const sub = state.view === 'today' && !state.search
-    ? new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+    ? `${greeting()} · ${new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}` : '';
   $('#viewSub').textContent = sub;
   $('#editListBtn').hidden = !(info.list && state.view !== 'list:inbox');
   document.title = `${info.title} · My Tasks`;
@@ -400,6 +420,24 @@ function renderMain() {
   const groups = viewTasks();
   const box = $('#taskList');
   const nodes = [];
+  // Slide in only cards that weren't on screen before (not every card on every save).
+  const viewKey = `${state.view}|${state.search.trim() ? 'search' : ''}`;
+  const fresh = viewKey !== shown.key;
+  const seen = shown.ids;
+  shown = { key: viewKey, ids: new Set() };
+  let enterN = 0;
+  const row = (t) => {
+    const el = taskRow(t, showListName);
+    shown.ids.add(t.id);
+    if (fresh ? enterN < 12 : !seen.has(t.id)) {
+      el.classList.add('enter');
+      if (fresh) el.style.animationDelay = `${enterN * 25}ms`;
+      enterN++;
+    }
+    return el;
+  };
+  const card = state.view === 'today' && !state.search.trim() ? progressCard() : null;
+  if (card) nodes.push(card);
   const total = groups.reduce((n, g) => n + g.tasks.length, 0);
   const showListName = !state.view.startsWith('list:') && state.view !== 'all';
 
@@ -413,29 +451,76 @@ function renderMain() {
         g.color ? h('span', { class: 'list-dot', style: `background:${g.color};margin:0` }) : null,
         g.title, h('span', { class: 'n' }, g.tasks.length)));
     }
-    for (const t of g.tasks) nodes.push(taskRow(t, showListName));
+    for (const t of g.tasks) nodes.push(row(t));
   }
 
   const hasActive = groups.some((g) => !g.toggle && g.tasks.length);
-  if (!hasActive) nodes.unshift(emptyState(total));
+  if (!hasActive && !card) nodes.unshift(emptyState(total));
   box.replaceChildren(...nodes);
+}
+
+let shown = { key: '', ids: new Set() };
+
+function greeting() {
+  const hr = new Date().getHours();
+  if (hr < 5) return 'Up late 🌙';
+  if (hr < 12) return 'Good morning ☀️';
+  if (hr < 17) return 'Good afternoon ✌️';
+  if (hr < 22) return 'Good evening ✨';
+  return 'Winding down 🌙';
+}
+
+// Days in a row with at least one task finished (today still counts if not done yet).
+function streak() {
+  const days = new Set();
+  for (const t of state.tasks) if (t.done && t.completedAt) days.add(ymd(new Date(t.completedAt)));
+  let d = startOfToday();
+  if (!days.has(ymd(d))) d = addDays(d, -1);
+  let n = 0;
+  while (days.has(ymd(d))) { n++; d = addDays(d, -1); }
+  return n;
+}
+
+function progressCard() {
+  const today = todayStr();
+  const since = startOfToday().getTime();
+  let doneToday = 0;
+  let left = 0;
+  for (const t of state.tasks) {
+    if (t.done) { if (t.completedAt >= since) doneToday++; } else if (t.dueDate && t.dueDate <= today) left++;
+  }
+  const total = doneToday + left;
+  if (!total) return null;
+  const pct = doneToday / total;
+  const [msg, sub] = pct >= 1 ? ['All clear. Go touch grass 🌱', 'Everything for today is done']
+    : pct >= 0.5 ? ['On a roll ⚡', `${left} more to go`]
+      : doneToday ? ['Warming up 🔥', `${left} left today`]
+        : ['Let’s get it 🚀', `${left} task${left > 1 ? 's' : ''} today`];
+  const st = streak();
+  return h('div', { class: 'progress-card' },
+    h('div', { class: 'pc-top' },
+      h('div', { class: 'pc-num' }, String(doneToday), h('small', {}, `/${total}`)),
+      h('div', { class: 'pc-msg' }, msg, h('span', {}, sub)),
+      st > 1 ? h('div', { class: 'streak', title: 'Days in a row with a finished task' }, `🔥 ${st}`) : null),
+    h('div', { class: 'pc-bar' }, h('i', { style: `transform:scaleX(${pct.toFixed(3)})` })));
 }
 
 function emptyState(total) {
   if (state.search.trim()) return h('div', { class: 'empty' }, h('b', {}, 'No matching tasks'));
   const msgs = {
-    today: ['☀️', 'Nothing due today', 'Enjoy your day — or add something above.'],
-    upcoming: ['🗓️', 'Nothing scheduled', 'Tasks with future dates show up here.'],
-    all: ['✨', 'No tasks yet', 'Add your first task above.'],
-    done: ['✅', 'No completed tasks yet', 'Finished tasks appear here.'],
+    today: ['😎', 'Nothing due today', 'Free day. Add something above or just vibe.'],
+    upcoming: ['🗓️', 'Nothing scheduled', 'Tasks with future dates land here.'],
+    all: ['✨', 'Clean slate', 'Drop your first task above.'],
+    done: ['🏆', 'No wins yet', 'Finished tasks show up here.'],
   };
-  const m = msgs[state.view] || (total ? ['🎉', 'All done here', 'Every task in this list is complete.'] : ['📝', 'This list is empty', 'Add a task above.']);
+  const m = msgs[state.view] || (total ? ['🎉', 'List cleared', 'Every task here is done. Big W.'] : ['📝', 'This list is empty', 'Add a task above.']);
   return h('div', { class: 'empty' }, h('div', { class: 'big' }, m[0]), h('b', {}, m[1]), m[2]);
 }
 
 function taskRow(t, showList) {
   const today = todayStr();
   const meta = [];
+  if (t.priority && !t.done) meta.push(h('span', { class: `prio p${t.priority}` }, ['', 'Low', 'Med', '🔥 High'][t.priority]));
   if (t.dueDate) {
     const cls = !t.done && t.dueDate < today ? 'late' : t.dueDate === today ? 'today' : '';
     meta.push(h('span', { class: cls, html: icon('calendar') }, `${fmtDate(t.dueDate)}${t.dueTime ? `, ${fmtTime(t.dueTime)}` : ''}`));
@@ -466,7 +551,15 @@ $('#taskList').addEventListener('click', (e) => {
   if (e.target.closest('[data-act="check"]')) {
     e.stopPropagation();
     const t = taskById(id);
-    if (t && !t.done) { row.classList.add('leaving'); setTimeout(() => toggleDone(id), 180); }
+    if (t && !t.done) {
+      const c = e.target.closest('.check');
+      c.classList.add('on');
+      const r = c.getBoundingClientRect();
+      burst(r.left + r.width / 2, r.top + r.height / 2);
+      try { navigator.vibrate && navigator.vibrate(12); } catch { /* ignore */ }
+      setTimeout(() => row.classList.add('leaving'), 120);
+      setTimeout(() => toggleDone(id), 320);
+    }
     else toggleDone(id);
     return;
   }
@@ -475,6 +568,20 @@ $('#taskList').addEventListener('click', (e) => {
 $('#taskList').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.classList.contains('task')) openDetail(e.target.dataset.id);
 });
+
+// A little confetti pop from the tick. Only transforms/opacity, so it stays smooth.
+const BURST_COLORS = ['#c6ff3d', '#ff4fd8', '#3de2ff', '#8b5cff', '#ffc53d'];
+function burst(x, y) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = h('div', { class: 'burst', style: `left:${x}px;top:${y}px` });
+  for (let i = 0; i < 12; i++) {
+    const a = (Math.PI * 2 * i) / 12 + Math.random() * 0.5;
+    const d = 26 + Math.random() * 26;
+    box.append(h('i', { style: `background:${BURST_COLORS[i % BURST_COLORS.length]};--dx:${(Math.cos(a) * d).toFixed(1)}px;--dy:${(Math.sin(a) * d).toFixed(1)}px;--r:${Math.round(Math.random() * 360)}deg` }));
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 700);
+}
 
 /* =========================================================
    Navigation
@@ -494,6 +601,14 @@ function setView(v) {
 function openDrawer() { $('#sidebar').classList.add('open'); $('#scrim').hidden = false; }
 function closeDrawer() { $('#sidebar').classList.remove('open'); $('#scrim').hidden = true; }
 $('#menuBtn').addEventListener('click', openDrawer);
+$('#tabbar').addEventListener('click', (e) => {
+  const b = e.target.closest('.tab');
+  if (!b) return;
+  if (b.dataset.view === 'more') { openDrawer(); return; }
+  if (state.selected) closeDetail();
+  if (b.dataset.view === state.view && !state.search) { $('.main').scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  setView(b.dataset.view);
+});
 $('#scrim').addEventListener('click', closeDrawer);
 
 $('#searchBtn').addEventListener('click', () => {
@@ -1008,11 +1123,12 @@ $('#importInput').addEventListener('change', async (e) => {
    Toast
    ========================================================= */
 let toastTimer;
-function toast(msg, undo) {
+function toast(msg, undo, label = 'Undo') {
   const el = $('#toast');
   $('#toastText').textContent = msg;
   const btn = $('#toastUndo');
   btn.hidden = !undo;
+  btn.textContent = label;
   btn.onclick = () => { el.hidden = true; undo && undo(); };
   el.hidden = false;
   clearTimeout(toastTimer);
@@ -1028,6 +1144,8 @@ $('#editListBtn').innerHTML = icon('edit');
 $('#detailClose').innerHTML = icon('close');
 $('#detailDelete').innerHTML = icon('trash');
 $('.qa-plus').innerHTML = icon('plus');
+$('#quickBtn').innerHTML = icon('check').replace('M5 12.5l4.5 4.5L19 7.5', 'M5 12h14M13 6l6 6-6 6');
+for (const el of document.querySelectorAll('#tabbar [data-icon]')) el.innerHTML = icon(el.dataset.icon);
 $('#fReset').innerHTML = icon('reset');
 $('#fSkip').innerHTML = icon('skip');
 
@@ -1098,6 +1216,12 @@ if (navigator.serviceWorker) {
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW registration failed', e));
+  // The app opens instantly from the saved copy; when a new version has been
+  // downloaded in the background, offer to switch to it.
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) toast('New version ready ✨', () => location.reload(), 'Refresh');
+  });
 }
 
 start();

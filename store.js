@@ -28,9 +28,16 @@ export class LocalStore {
     return { tasks: {}, lists: {} };
   }
   save() {
-    try { localStorage.setItem(this.key, JSON.stringify(this.data)); }
-    catch (e) { console.warn('Could not save', e); }
-    this.emit();
+    // Several puts in a row (e.g. finishing a repeating task) are written and
+    // announced once, right after the current action.
+    if (this.saving) return;
+    this.saving = true;
+    queueMicrotask(() => {
+      this.saving = false;
+      try { localStorage.setItem(this.key, JSON.stringify(this.data)); }
+      catch (e) { console.warn('Could not save', e); }
+      this.emit();
+    });
   }
   snapshot() {
     return { tasks: Object.values(this.data.tasks), lists: Object.values(this.data.lists) };

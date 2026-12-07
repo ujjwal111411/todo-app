@@ -5,7 +5,7 @@
 A personal to-do app for my phone (Oppo Reno 2Z) and tablet. It's a web app you
 install from Chrome, so it gets its own icon, opens full-screen and works offline.
 
-**Features:** Today / Upcoming / All / Completed views · Focus mode with focus/rest timer · lists with colours ·
+**Features:** Today / Upcoming / All / Completed views · daily progress and streak · Focus mode with focus/rest timer (one-tap lengths, −/+ right on the timer) · lists with colours ·
 priorities · subtasks · due dates and times · reminders · repeating tasks
 (daily, weekly on chosen days, monthly, yearly) · notes · search · undo ·
 backup export/import · sync between devices (optional, with Firebase).

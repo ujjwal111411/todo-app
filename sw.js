@@ -1,6 +1,6 @@
 // Service worker: makes the app open offline and handles notification taps.
 // Bump VERSION whenever you change app files so phones pick up the update.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `my-tasks-${VERSION}`;
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './store.js', './focus.js', './firebase-config.js',
@@ -10,7 +10,10 @@ const SHELL = [
 const CDN_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's HTTP cache so a new version gets fresh files.
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -26,16 +29,19 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // App files: network first (always fresh when online), cache when offline.
+  // App files: open instantly from the saved copy, and refresh that copy in the
+  // background so the next launch has the latest version. (Waiting for the
+  // network first made every launch slow on mobile data.)
   if (url.origin === self.location.origin) {
     if (url.pathname.includes('/__/')) return; // Firebase auth helper pages
+    const net = fetch(req).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+      return res;
+    });
+    e.waitUntil(net.then(() => {}, () => {}));
     e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-          return res;
-        })
-        .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html'))),
+      caches.match(req, { ignoreSearch: true }).then((hit) => hit
+        || net.catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))),
     );
     return;
   }
