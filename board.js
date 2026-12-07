@@ -21,7 +21,8 @@ const SIZES = {
   pencil: { min: 1, max: 30, presets: [['Sharp', 2], ['Medium', 4], ['Bold', 8], ['Marker', 16]] },
   eraser: { min: 6, max: 80, presets: [['Small', 12], ['Medium', 24], ['Large', 44], ['Huge', 70]] },
 };
-const BGS = [['dark', 'Dark'], ['grid', 'Grid'], ['light', 'White']];
+// Plain and Grid follow the app's light/dark theme; Dark and White stay fixed.
+const BGS = [['auto', 'Plain'], ['grid', 'Grid'], ['dark', 'Dark'], ['light', 'White']];
 
 const I = {
   pencil: '<path d="M15.5 4.5l4 4L9 19H5v-4z"/><path d="M13 7l4 4"/>',
@@ -56,7 +57,9 @@ function load() {
   try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ }
   d = d || {};
   return {
-    bg: BGS.some(([id]) => id === d.bg) ? d.bg : 'dark',
+    // bgV 2: older saves always stored "dark" even if never chosen, so they start on Plain.
+    bg: d.bgV === 2 && BGS.some(([id]) => id === d.bg) ? d.bg : 'auto',
+    bgV: 2,
     tool: d.tool === 'eraser' ? 'eraser' : 'pencil',
     color: COLORS.some((c) => c.id === d.color) ? d.color : 'ink',
     size: { pencil: 3, eraser: 24, ...(d.size || {}) },
@@ -67,15 +70,26 @@ function load() {
 }
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    // Only what is visible since the last "Clear board" needs keeping.
-    const from = lastClear() + 1;
-    const data = { ...st, strokes: st.strokes.slice(from) };
-    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { api.toast('Board is too full to save. Clear some drawings.'); }
-  }, 300);
+  saveTimer = setTimeout(saveNow, 300);
+}
+function saveNow() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  // Only what is visible since the last "Clear board" needs keeping.
+  const from = lastClear() + 1;
+  const data = { ...st, strokes: st.strokes.slice(from) };
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { api.toast('Board is too full to save. Clear some drawings.'); }
 }
 const lastClear = () => { for (let i = st.strokes.length - 1; i >= 0; i--) if (st.strokes[i].t === 'clear') return i; return -1; };
-const ink = () => (st.bg === 'light' ? '#16161d' : '#f5f5f7');
+const appIsLight = () => document.documentElement.getAttribute('data-theme') === 'light';
+// The background actually shown: dark | light | grid | light-grid
+function effBg() {
+  if (st.bg === 'auto') return appIsLight() ? 'light' : 'dark';
+  if (st.bg === 'grid') return appIsLight() ? 'light-grid' : 'grid';
+  return st.bg;
+}
+const bgIsLight = () => effBg().startsWith('light');
+const ink = () => (bgIsLight() ? '#16161d' : '#f5f5f7');
 const colorOf = (c) => (c === 'ink' ? ink() : c);
 
 /* ---------------- drawing ---------------- */
@@ -267,10 +281,10 @@ function saveImage() {
   const out = document.createElement('canvas');
   out.width = canvas.width; out.height = canvas.height;
   const o = out.getContext('2d');
-  o.fillStyle = st.bg === 'light' ? '#fafaf7' : '#121218';
+  o.fillStyle = bgIsLight() ? '#fafaf7' : '#121218';
   o.fillRect(0, 0, out.width, out.height);
-  if (st.bg === 'grid') {
-    o.fillStyle = 'rgba(255,255,255,.13)';
+  if (effBg().endsWith('grid')) {
+    o.fillStyle = bgIsLight() ? 'rgba(20,20,40,.16)' : 'rgba(255,255,255,.13)';
     const g = 24 * dpr;
     for (let y = g / 2; y < out.height; y += g) for (let x = g / 2; x < out.width; x += g) o.fillRect(x - dpr, y - dpr, 2 * dpr, 2 * dpr);
   }
@@ -388,7 +402,7 @@ function renderTools() {
   }
   $('#bSwatch').style.background = colorOf(st.color);
   $('#bSizeDot').style.transform = `scale(${Math.min(1, 0.25 + st.size[st.tool] / (SIZES[st.tool].max * 0.7))})`;
-  board.dataset.bg = st.bg;
+  board.dataset.bg = effBg();
   board.dataset.tool = st.tool;
 }
 
@@ -497,7 +511,10 @@ function initToolbar() {
   document.addEventListener('visibilitychange', () => {
     // A stroke can't finish if the app is left mid-line; keep what was drawn.
     if (document.hidden && live) onUp({ pointerId: live.id });
+    // Leaving the app: save right away instead of waiting.
+    if (document.hidden && saveTimer) saveNow();
   });
+  window.addEventListener('pagehide', () => { if (live) onUp({ pointerId: live.id }); if (saveTimer) saveNow(); });
 }
 
 /* ---------------- calculator ---------------- */
@@ -693,6 +710,12 @@ export function initBoard(options) {
   canvas.addEventListener('pointercancel', onUp);
   document.addEventListener('keydown', onKey);
   // Redraw when the board changes size (rotation, opening the board).
+  // Plain/Grid boards follow the app theme: repaint (ink colour changes too).
+  new MutationObserver(() => {
+    renderTools();
+    if (W) redraw();
+    if (pop) renderPop();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   new ResizeObserver(() => {
     if ($('#boardView').hidden) return;
     resize();

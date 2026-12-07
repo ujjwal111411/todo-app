@@ -1174,6 +1174,30 @@ $('#importInput').addEventListener('change', async (e) => {
 });
 
 /* =========================================================
+   Theme: dark / light / auto (follows the phone)
+   ========================================================= */
+const THEME_KEY = 'todo.theme';
+const lightMQ = matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  const raw = localStorageGet(THEME_KEY);
+  const pref = raw === 'light' || raw === 'auto' ? raw : 'dark';
+  const eff = pref === 'auto' ? (lightMQ.matches ? 'light' : 'dark') : pref;
+  document.documentElement.setAttribute('data-theme', eff);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', eff === 'light' ? '#f5f5f8' : '#09090d');
+  for (const b of $('#themeSeg').children) b.classList.toggle('on', b.dataset.th === pref);
+}
+$('#themeSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  localStorageSet(THEME_KEY, b.dataset.th);
+  applyTheme();
+});
+if (lightMQ.addEventListener) lightMQ.addEventListener('change', applyTheme);
+window.addEventListener('storage', (e) => { if (e.key === THEME_KEY) applyTheme(); });
+applyTheme();
+
+/* =========================================================
    Toast
    ========================================================= */
 let toastTimer;
