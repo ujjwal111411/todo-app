@@ -112,7 +112,8 @@ function renderHome() {
 }
 
 /* ---------------- viewer ---------------- */
-function closeFile() {
+export const isFileOpen = () => !!current;
+export function closeFile() {
   openToken++;
   if (current) current.cleanup.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
   current = null;
@@ -158,6 +159,7 @@ export async function openFile(file) {
   current = { file, kind, cleanup: [] };
   $('#filesHome').hidden = true;
   $('#viewer').hidden = false;
+  if (api.onOpen) api.onOpen();
   $('#vName').textContent = file.name || 'Untitled';
   $('#vInfo').textContent = `${(TYPES.find((t) => t.kind === kind) || { label: 'File' }).label} · ${fmtSize(file.size)}`;
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -619,7 +621,7 @@ export function renderFiles() {
 export function initFiles(options) {
   api = options;
   $('#vClose').innerHTML = svg('close');
-  $('#vClose').addEventListener('click', closeFile);
+  $('#vClose').addEventListener('click', () => (api.requestClose ? api.requestClose() : closeFile()));
   $('#fileInput').addEventListener('change', (e) => {
     const f = e.target.files[0];
     e.target.value = '';

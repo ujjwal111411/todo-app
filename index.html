@@ -56,11 +56,6 @@
       <button id="focusPill" class="focus-pill" hidden aria-label="Open focus timer">
         <span class="pill-dot"></span><span id="focusPillText"></span>
       </button>
-      <div id="boardActions" class="board-actions" hidden>
-        <button id="bUndo" class="icon-btn" aria-label="Undo" title="Undo"></button>
-        <button id="bRedo" class="icon-btn" aria-label="Redo" title="Redo"></button>
-        <button id="bMore" class="icon-btn" aria-label="Board options" title="Board options"></button>
-      </div>
       <button id="editListBtn" class="icon-btn" aria-label="Edit list" title="Edit list" hidden></button>
       <button id="searchBtn" class="icon-btn" aria-label="Search" title="Search"></button>
     </header>
@@ -141,6 +136,15 @@
     <section id="boardView" class="board-wrap" hidden>
       <div id="board" class="board" data-bg="dark">
         <canvas id="bCanvas" aria-label="Drawing board"></canvas>
+        <div class="b-float b-left">
+          <button id="bExit" class="icon-btn" aria-label="Close board" title="Close board"></button>
+          <b class="b-title">Board</b>
+        </div>
+        <div id="boardActions" class="b-float b-right">
+          <button id="bUndo" class="icon-btn" aria-label="Undo" title="Undo"></button>
+          <button id="bRedo" class="icon-btn" aria-label="Redo" title="Redo"></button>
+          <button id="bMore" class="icon-btn" aria-label="Board options" title="Board options"></button>
+        </div>
         <div id="bRuler" class="ruler" hidden>
           <div class="ruler-ticks"></div>
           <button id="bAngle" class="ruler-angle" type="button" aria-label="Ruler angle (tap to turn 45°)">0°</button>

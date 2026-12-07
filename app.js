@@ -3,7 +3,7 @@ import {
 } from './store.js';
 import { initFocus, render as renderFocus, focusOnTask } from './focus.js';
 import { initBoard, renderBoard } from './board.js';
-import { initFiles, renderFiles, openSharedFile } from './files.js';
+import { initFiles, renderFiles, openSharedFile, closeFile, isFileOpen } from './files.js';
 
 /* =========================================================
    Icons (inline SVG, stroke = currentColor)
@@ -420,8 +420,8 @@ function renderMain() {
   $('#focusView').hidden = tool !== 'focus';
   $('#boardView').hidden = tool !== 'board';
   $('#filesView').hidden = tool !== 'files';
-  $('#boardActions').hidden = tool !== 'board';
-  $('.main').classList.toggle('fill', tool === 'board' || tool === 'files');
+  // Board is full screen; the phone's Back button closes it.
+  if (tool === 'board' && !overlayStack.includes('board')) pushOverlay('board');
   $('#taskList').hidden = !!tool;
   $('#quickAdd').hidden = !!tool || (state.view === 'done' && !state.search);
   $('.hint').hidden = $('#quickAdd').hidden;
@@ -598,7 +598,50 @@ function burst(x, y) {
 /* =========================================================
    Navigation
    ========================================================= */
+/* ---------- Full-screen layers and the phone's Back button ----------
+   The task sheet (phone), the Board and an open file each add a history
+   step, so Back closes the top one instead of leaving the app. */
+const overlayStack = [];
+let ignorePops = 0;      // Back steps we triggered ourselves
+let pendingPushes = [];  // pushes waiting for those steps to finish
+function pushOverlay(name) {
+  if (ignorePops) { pendingPushes.push(name); return; }
+  overlayStack.push(name);
+  history.pushState({ overlay: name }, '');
+}
+function hideOverlay(name) {
+  if (name === 'detail') hideDetail();
+  else if (name === 'board') leaveBoard();
+  else if (name === 'file') closeFile();
+}
+// Close a layer from a button: hide it now, then drop its history step.
+function closeOverlay(name) {
+  const i = overlayStack.lastIndexOf(name);
+  if (i !== -1) {
+    const wasTop = i === overlayStack.length - 1;
+    overlayStack.splice(i, 1);
+    if (wasTop) { ignorePops++; history.back(); }
+  }
+  hideOverlay(name);
+}
+window.addEventListener('popstate', () => {
+  if (ignorePops) {
+    ignorePops--;
+    if (!ignorePops && pendingPushes.length) { const p = pendingPushes; pendingPushes = []; p.forEach(pushOverlay); }
+    return;
+  }
+  const name = overlayStack.pop();
+  if (name) hideOverlay(name);
+});
+
+let boardReturn = 'today';
+function leaveBoard() {
+  if (state.view === 'board') setView(boardReturn && boardReturn !== 'board' ? boardReturn : 'today');
+}
+$('#bExit').addEventListener('click', () => closeOverlay('board'));
+
 function setView(v) {
+  if (v === 'board' && state.view !== 'board') boardReturn = state.view;
   state.view = v;
   state.search = '';
   state.showDone = false;
@@ -661,8 +704,6 @@ $('#quickAdd').addEventListener('submit', (e) => {
 /* =========================================================
    Detail panel
    ========================================================= */
-let pushedDetail = false;
-
 function openDetail(id) {
   const t = taskById(id);
   if (!t) return;
@@ -670,19 +711,20 @@ function openDetail(id) {
   $('#detail').hidden = false;
   fillDetail(t, false);
   renderMain();
-  if (isMobile() && !pushedDetail) { history.pushState({ detail: true }, ''); pushedDetail = true; }
+  if (isMobile() && !overlayStack.includes('detail')) pushOverlay('detail');
   if (!t.title) $('#dTitle').focus();
 }
-function closeDetail(fromPop = false) {
+function closeDetail() { closeOverlay('detail'); }
+function hideDetail() {
+  if ($('#detail').hidden && !state.selected) return;
   state.selected = null;
   $('#detail').hidden = true;
-  if (pushedDetail && !fromPop) { pushedDetail = false; history.back(); }
-  pushedDetail = false;
   renderMain();
 }
-window.addEventListener('popstate', () => { if (!$('#detail').hidden) closeDetail(true); });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('#detail').hidden && !document.querySelector('dialog[open]')) closeDetail();
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (!$('#detail').hidden) closeDetail();
+  else if (isFileOpen() && !e.target.closest('textarea, input')) closeOverlay('file');
 });
 $('#detailClose').addEventListener('click', () => closeDetail());
 $('#dFocus').addEventListener('click', () => {
@@ -1178,7 +1220,11 @@ initFocus({
 });
 $('#fStart').addEventListener('click', () => askNotificationPermission());
 initBoard({ toast: (msg, undo, label) => toast(msg, undo, label) });
-initFiles({ toast: (msg, undo, label) => toast(msg, undo, label) });
+initFiles({
+  toast: (msg, undo, label) => toast(msg, undo, label),
+  onOpen: () => { if (!overlayStack.includes('file')) pushOverlay('file'); },
+  requestClose: () => closeOverlay('file'),
+});
 
 async function start() {
   if (!syncConfigured) {

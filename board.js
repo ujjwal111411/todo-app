@@ -35,6 +35,7 @@ const I = {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
 };
 const svg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 const $ = (s) => document.querySelector(s);
@@ -470,6 +471,7 @@ function initToolbar() {
   });
 
   // Top bar: undo, redo, more
+  $('#bExit').innerHTML = svg('back');
   $('#bUndo').innerHTML = svg('undo');
   $('#bRedo').innerHTML = svg('redo');
   $('#bMore').innerHTML = svg('more');
@@ -491,6 +493,10 @@ function initToolbar() {
   });
   document.addEventListener('pointerdown', (e) => {
     if (pop && !e.target.closest('#bPop, #bMenu, #bTools, #bMore')) closePop();
+  });
+  document.addEventListener('visibilitychange', () => {
+    // A stroke can't finish if the app is left mid-line; keep what was drawn.
+    if (document.hidden && live) onUp({ pointerId: live.id });
   });
 }
 
@@ -611,9 +617,9 @@ function renderCalcVisibility() {
 function placeCalc() {
   const c = $('#bCalc');
   const cw = c.offsetWidth || 240; const ch = c.offsetHeight || 360;
-  if (!calc.pos) calc.pos = { x: W - cw - 12, y: 12 };
+  if (!calc.pos) calc.pos = { x: W - cw - 12, y: 70 };
   calc.pos.x = Math.min(Math.max(8, calc.pos.x), Math.max(8, W - cw - 8));
-  calc.pos.y = Math.min(Math.max(8, calc.pos.y), Math.max(8, H - ch - 8));
+  calc.pos.y = Math.min(Math.max(8, calc.pos.y), Math.max(8, H - ch - 80));
   c.style.transform = `translate(${calc.pos.x}px, ${calc.pos.y}px)`;
 }
 
