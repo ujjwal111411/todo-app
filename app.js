@@ -2,6 +2,8 @@ import {
   LocalStore, FirebaseStore, syncConfigured, initFirebase, onUserChanged, signIn, signOut,
 } from './store.js';
 import { initFocus, render as renderFocus, focusOnTask } from './focus.js';
+import { initBoard, renderBoard } from './board.js';
+import { initFiles, renderFiles, openSharedFile } from './files.js';
 
 /* =========================================================
    Icons (inline SVG, stroke = currentColor)
@@ -28,6 +30,8 @@ const P = {
   timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 10v3.5l2.5 2M9.5 2.5h5M19 6l1.5-1.5"/>',
   skip: '<path d="M6 5l9 7-9 7z"/><path d="M18 5v14"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',
+  board: '<rect x="3" y="4" width="18" height="12.5" rx="2.5"/><path d="M12 16.5V21M8 21h8M7 12.5l3.2-3.2 2.3 2.3 4-4"/>',
+  folder: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
 
@@ -291,6 +295,8 @@ const VIEWS = [
   { id: 'today', name: 'Today', icon: 'sun' },
   { id: 'upcoming', name: 'Upcoming', icon: 'calendar' },
   { id: 'focus', name: 'Focus', icon: 'timer' },
+  { id: 'board', name: 'Board', icon: 'board' },
+  { id: 'files', name: 'Files', icon: 'folder' },
   { id: 'all', name: 'All tasks', icon: 'layers' },
   { id: 'done', name: 'Completed', icon: 'checkCircle' },
 ];
@@ -380,7 +386,7 @@ function countFor(id) {
   if (id === 'today') return active.filter((t) => t.dueDate && t.dueDate <= today).length;
   if (id === 'upcoming') return active.filter((t) => t.dueDate && t.dueDate > today).length;
   if (id === 'all') return active.length;
-  if (id === 'done' || id === 'focus') return 0;
+  if (id === 'done' || id === 'focus' || id === 'board' || id === 'files') return 0;
   return active.filter((t) => listById(t.listId).id === id).length;
 }
 
@@ -410,12 +416,18 @@ function renderMain() {
   $('#viewSub').textContent = sub;
   $('#editListBtn').hidden = !(info.list && state.view !== 'list:inbox');
   document.title = `${info.title} · My Tasks`;
-  const isFocus = state.view === 'focus' && !state.search.trim();
-  $('#focusView').hidden = !isFocus;
-  $('#taskList').hidden = isFocus;
-  $('#quickAdd').hidden = isFocus || (state.view === 'done' && !state.search);
+  const tool = state.search.trim() ? null : ['focus', 'board', 'files'].find((v) => v === state.view) || null;
+  $('#focusView').hidden = tool !== 'focus';
+  $('#boardView').hidden = tool !== 'board';
+  $('#filesView').hidden = tool !== 'files';
+  $('#boardActions').hidden = tool !== 'board';
+  $('.main').classList.toggle('fill', tool === 'board' || tool === 'files');
+  $('#taskList').hidden = !!tool;
+  $('#quickAdd').hidden = !!tool || (state.view === 'done' && !state.search);
   $('.hint').hidden = $('#quickAdd').hidden;
-  if (isFocus) { renderFocus(); return; }
+  if (tool === 'focus') { renderFocus(); return; }
+  if (tool === 'board') { renderBoard(); return; }
+  if (tool === 'files') { renderFiles(); return; }
 
   const groups = viewTasks();
   const box = $('#taskList');
@@ -1165,6 +1177,8 @@ initFocus({
   onTitleReset: () => { document.title = `${viewInfo().title} · My Tasks`; },
 });
 $('#fStart').addEventListener('click', () => askNotificationPermission());
+initBoard({ toast: (msg, undo, label) => toast(msg, undo, label) });
+initFiles({ toast: (msg, undo, label) => toast(msg, undo, label) });
 
 async function start() {
   if (!syncConfigured) {
@@ -1203,8 +1217,13 @@ async function start() {
 }
 
 // Open a task from a notification tap (?task=ID)
-let wantTask = new URLSearchParams(location.search).get('task');
-if (wantTask) history.replaceState(null, '', location.pathname);
+const params = new URLSearchParams(location.search);
+let wantTask = params.get('task');
+// A file shared to the app from another app (Share → My Tasks).
+if (params.get('shared')) openSharedFile();
+// Opened from a home-screen shortcut (?view=board / ?view=files).
+if (['board', 'files', 'focus'].includes(params.get('view'))) state.view = params.get('view');
+if (wantTask || params.get('shared') || params.get('view')) history.replaceState(null, '', location.pathname);
 function openWantedTask() {
   if (wantTask && taskById(wantTask)) { const id = wantTask; wantTask = null; openDetail(id); }
 }

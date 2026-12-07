@@ -1,13 +1,14 @@
 // Service worker: makes the app open offline and handles notification taps.
 // Bump VERSION whenever you change app files so phones pick up the update.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `my-tasks-${VERSION}`;
 const SHELL = [
-  './', './index.html', './styles.css', './app.js', './store.js', './focus.js', './firebase-config.js',
+  './', './index.html', './styles.css', './app.js', './store.js', './focus.js', './board.js', './files.js', './firebase-config.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/badge-96.png',
 ];
-// Third-party files that never change for a given URL (Firebase SDK, fonts).
-const CDN_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+// Third-party files that never change for a given URL (Firebase SDK, fonts,
+// and the document readers used by Files).
+const CDN_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com'];
 
 self.addEventListener('install', (e) => {
   // cache: 'reload' skips the browser's HTTP cache so a new version gets fresh files.
@@ -26,8 +27,27 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+
+  // A file shared from another app (Share → My Tasks): keep it for a moment
+  // and open the app on the Files screen, which picks it up.
+  if (req.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/share-target')) {
+    e.respondWith((async () => {
+      try {
+        const form = await req.formData();
+        const file = form.getAll('file').find((f) => f && typeof f !== 'string');
+        if (file) {
+          const box = await caches.open('share-inbox');
+          await box.put('shared-file', new Response(file, {
+            headers: { 'content-type': file.type || 'application/octet-stream', 'x-name': encodeURIComponent(file.name || 'shared-file') },
+          }));
+        }
+      } catch (err) { /* open the app anyway */ }
+      return Response.redirect(new URL('./?view=files&shared=1', self.registration.scope).href, 303);
+    })());
+    return;
+  }
+  if (req.method !== 'GET') return;
 
   // App files: open instantly from the saved copy, and refresh that copy in the
   // background so the next launch has the latest version. (Waiting for the

@@ -5,7 +5,7 @@
 A personal to-do app for my phone (Oppo Reno 2Z) and tablet. It's a web app you
 install from Chrome, so it gets its own icon, opens full-screen and works offline.
 
-**Features:** Today / Upcoming / All / Completed views · daily progress and streak · Focus mode with focus/rest timer (one-tap lengths, −/+ right on the timer) · lists with colours ·
+**Features:** Today / Upcoming / All / Completed views · **Board** (whiteboard with pencil, eraser, sharpener, ruler and calculator) · **Files** (open PDF, Word, Excel, PowerPoint, images, video, audio and text without other apps) · daily progress and streak · Focus mode with focus/rest timer (one-tap lengths, −/+ right on the timer) · lists with colours ·
 priorities · subtasks · due dates and times · reminders · repeating tasks
 (daily, weekly on chosen days, monthly, yearly) · notes · search · undo ·
 backup export/import · sync between devices (optional, with Firebase).
@@ -54,6 +54,11 @@ A web app can only check reminders when it has been opened recently, so if the a
 used for a while a reminder can be late. For alerts that must never be missed, open the task and
 tap **Add to Google Calendar**.
 
+## Opening files from other apps
+
+Once the app is installed, documents can be sent to it from the Files app, WhatsApp or Gmail:
+tap **Share** and choose **My Tasks**. Files are only read, never copied or uploaded.
+
 ## Updating the app
 
 After changing any file, bump `VERSION` in `sw.js` so installed copies pick up the new version.
@@ -65,6 +70,8 @@ After changing any file, bump `VERSION` in `sw.js` so installed copies pick up t
 | `index.html` | Page layout |
 | `styles.css` | Dark theme and phone/tablet layouts |
 | `app.js` | All app logic |
+| `board.js` | Board: drawing, ruler and calculator |
+| `files.js` | Files: document viewer (readers load from cdnjs on first use) |
 | `store.js` | Saving: on-device storage, or Firebase sync |
 | `firebase-config.js` | Your Firebase project settings |
 | `firestore.rules` | Security rules: each person sees only their own tasks |

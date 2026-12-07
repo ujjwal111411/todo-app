@@ -8,7 +8,8 @@
   <meta name="author" content="Ujjwal Sheoran">
   <title>My Tasks</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,6 +19,8 @@
   <link rel="modulepreload" href="store.js">
   <link rel="modulepreload" href="focus.js">
   <link rel="modulepreload" href="firebase-config.js">
+  <link rel="modulepreload" href="board.js">
+  <link rel="modulepreload" href="files.js">
 </head>
 <body>
 <div class="app">
@@ -53,6 +56,11 @@
       <button id="focusPill" class="focus-pill" hidden aria-label="Open focus timer">
         <span class="pill-dot"></span><span id="focusPillText"></span>
       </button>
+      <div id="boardActions" class="board-actions" hidden>
+        <button id="bUndo" class="icon-btn" aria-label="Undo" title="Undo"></button>
+        <button id="bRedo" class="icon-btn" aria-label="Redo" title="Redo"></button>
+        <button id="bMore" class="icon-btn" aria-label="Board options" title="Board options"></button>
+      </div>
       <button id="editListBtn" class="icon-btn" aria-label="Edit list" title="Edit list" hidden></button>
       <button id="searchBtn" class="icon-btn" aria-label="Search" title="Search"></button>
     </header>
@@ -129,6 +137,36 @@
         <label class="toggle"><input id="fAuto" type="checkbox"> Start the next timer automatically</label>
         <label class="toggle"><input id="fSound" type="checkbox"> Play a sound when time’s up</label>
       </details>
+    </section>
+    <section id="boardView" class="board-wrap" hidden>
+      <div id="board" class="board" data-bg="dark">
+        <canvas id="bCanvas" aria-label="Drawing board"></canvas>
+        <div id="bRuler" class="ruler" hidden>
+          <div class="ruler-ticks"></div>
+          <button id="bAngle" class="ruler-angle" type="button" aria-label="Ruler angle (tap to turn 45°)">0°</button>
+        </div>
+        <div id="bMenu" class="b-menu" hidden></div>
+        <div id="bPop" class="b-pop" hidden></div>
+        <div id="bCalc" class="calc" hidden>
+          <div id="bCalcHead" class="calc-head"><span class="calc-grip"></span><span>Calculator</span><button id="bCalcClose" class="icon-btn small" aria-label="Close calculator"></button></div>
+          <div class="calc-screen"><div id="cExpr" class="c-expr"></div><div id="cOut" class="c-out">0</div></div>
+          <div id="cKeys" class="calc-keys"></div>
+        </div>
+        <div id="bTools" class="b-tools" role="toolbar" aria-label="Drawing tools"></div>
+      </div>
+    </section>
+
+    <section id="filesView" class="files-wrap" hidden>
+      <div id="filesHome" class="files-home"></div>
+      <div id="viewer" class="viewer" hidden>
+        <div class="viewer-bar">
+          <button id="vClose" class="icon-btn" aria-label="Close file"></button>
+          <div class="v-name"><b id="vName"></b><small id="vInfo"></small></div>
+          <div id="vTools" class="v-tools"></div>
+        </div>
+        <div id="vBody" class="v-body"></div>
+      </div>
+      <input id="fileInput" type="file" hidden>
     </section>
   </main>
 
@@ -234,7 +272,8 @@
   <button class="tab" data-view="today"><span class="ti" data-icon="sun"></span>Today</button>
   <button class="tab" data-view="upcoming"><span class="ti" data-icon="calendar"></span>Upcoming</button>
   <button class="tab" data-view="focus"><span class="ti" data-icon="timer"></span>Focus</button>
-  <button class="tab" data-view="all"><span class="ti" data-icon="layers"></span>All</button>
+  <button class="tab" data-view="board"><span class="ti" data-icon="board"></span>Board</button>
+  <button class="tab" data-view="files"><span class="ti" data-icon="folder"></span>Files</button>
   <button class="tab" data-view="more"><span class="ti" data-icon="menu"></span>More</button>
 </nav>
 
